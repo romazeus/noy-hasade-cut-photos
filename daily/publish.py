@@ -18,4 +18,8 @@ odd = ['\t'.join(c) for c in changes if not any(re.fullmatch(o, '\t'.join(c)) fo
 if odd: stop(f'this would change what it may not: {odd[:5]}')
 if sum(c[0] == 'A' and c[1].endswith('.webp') for c in changes) > 3 * MOST_A_DAY + 20: stop('more files than a day may bring')
 if len(os.listdir(ROOT + '/public')) > MOST_FILES: stop('the folder is nearly as large as one version may be')
+# 🔴 What is served is this folder AS IT IS: a file that is not here is gone for every phone. So everything the newest list names must stand here, old and new.
+L = state('list'); carton = L.get('carton'); there = set(os.listdir(ROOT + '/public'))
+named = {f'{r[0]}-{k}.webp' for r in L['items'].values() for k in ('row', 'page', 'fly')} | ({f"{carton['file']}-{k}.webp" for k in ('back', 'front')} if carton else set()) | {a['url'].rsplit('/', 1)[-1] for a in L.get('nextDepartmentArt', {}).values()}
+if named - there: stop(f'{len(named - there)} files that the list names are not in the folder')
 git('-c', 'user.name=the day', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com', 'commit', '-q', '-m', 'The day\'s cuts'); git('push', 'origin', 'HEAD:main'); say(f'Put out: {len(changes)} files.')
