@@ -1,0 +1,85 @@
+# ONCE A DAY: the shop's new product photos get a version without their white ground, and a new department's tile gives up its food. Old ones are never touched.
+#
+#   look      reads the public product feed once and the public list of tiles, and fetches only what nobody has looked at
+#   vision    Apple's engine, on a Mac
+#   cut       the second engine, the judge, the new list beside the old one. Publishes nothing
+#   publish   🔴 only on `main`, and only while the repository's variable PUBLISH says yes: commits the new files here. Cloudflare serves this repository's `public/` folder
+#
+# There is NO SECRET in this repository. Its own token can write to this repository and to nothing else: not to the app, not to its settings file (gate.json), not to the shop.
+# It stops, and GitHub sends an e-mail, on anything strange (`daily/rules.py`).
+name: the day's cuts
+on:
+  schedule: [{ cron: '17 1 * * *' }]        # 03:17 in Israel in winter, 04:17 in summer
+  workflow_dispatch:
+  push: { branches: [trial/daily] }         # the rehearsal
+permissions: { contents: read }
+concurrency: { group: the-day, cancel-in-progress: false }
+env: { REHEARSAL: "${{ github.ref != 'refs/heads/main' && 'yes' || '' }}" }
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs: { work: '${{ steps.new.outputs.work }}' }
+    env: { CUTS_DIR: '${{ github.workspace }}/work' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy==2.0.2 scipy==1.13.1 pillow==11.3.0
+      - id: new
+        run: python3 daily/look.py
+      - if: steps.new.outputs.work == 'yes'
+        uses: actions/upload-artifact@v4
+        with: { name: new, path: work, retention-days: 7 }
+
+  vision:
+    needs: look
+    if: needs.look.outputs.work == 'yes'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: new, path: work }
+      - run: |
+          swiftc -O scripts/vision.swift -o vision && mkdir -p work/masks/vision
+          ./vision work/masks/vision work/photos/* | tee work/vision.tsv
+          ! grep -q error work/vision.tsv
+      - uses: actions/upload-artifact@v4
+        with: { name: vision, path: work/masks/vision, retention-days: 7 }
+
+  cut:
+    needs: [look, vision]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env: { CUTS_DIR: '${{ github.workspace }}/work', DEVICE: cpu, MEM_GB: '12' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: new, path: work }
+      - uses: actions/download-artifact@v4
+        with: { name: vision, path: work/masks/vision }
+      - uses: actions/cache@v4
+        with: { path: work/models, key: birefnet-ee8863f3 }
+      - run: python3 trial/fetch.py model
+      - run: |
+          pip install -q torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy==2.0.2 scipy==1.13.1 pillow==11.3.0 transformers==4.57.1 huggingface_hub==0.36.2 timm==1.0.30 kornia==0.8.2 einops==0.8.2
+      - run: python3 scripts/birefnet.py
+      - run: python3 daily/pack.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: cuts, path: "work/out\nwork/look\nwork/masks/b768", retention-days: 30, if-no-files-found: warn }
+
+  publish:
+    needs: cut
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cuts, path: day }
+      - run: python3 daily/publish.py day

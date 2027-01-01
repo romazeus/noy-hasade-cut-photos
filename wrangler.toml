@@ -1,0 +1,9 @@
+# Cloudflare builds this repository's `main` and serves `public/` at cuts.noyhasade.co.il. No code of ours runs there, and no key of Cloudflare's is kept here.
+name = "noy-food-photos"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "cuts.noyhasade.co.il", custom_domain = true }]
+[assets]
+directory = "public"
+not_found_handling = "none"
