@@ -1,0 +1,60 @@
+# Can GitHub's own machines cut the shop's product photos as our own Mac does? Thirty known photos, once per push to this branch. It reads thirty public photos and
+# a public model and writes to this run's own page; it has no secret, and may change nothing (contents: read).
+name: cut photos, a trial
+on:
+  push:
+    branches: [trial/cut-photos]
+permissions:
+  contents: read
+concurrency: { group: cut-photos-trial, cancel-in-progress: true }
+
+jobs:
+  # Apple's Vision exists on a Mac alone. The question: does a virtual Mac run it at all, and does it answer as a real one does?
+  vision:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26, macos-15] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env: { CUTS_DIR: '${{ github.workspace }}/work' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType | head -20
+      - run: python3 trial/fetch.py photos
+      - run: swiftc -O scripts/vision.swift -o vision
+      - name: Vision on thirty photos
+        run: |
+          mkdir -p work/masks/vision
+          /usr/bin/time -l ./vision work/masks/vision work/photos/* > work/vision.tsv 2> work/vision-time.txt || true
+          cat work/vision.tsv; grep -E 'real|peak' work/vision-time.txt || cat work/vision-time.txt
+          { echo "## Vision on ${{ matrix.os }}"; echo '```'; sw_vers -productVersion; echo "masks: $(ls work/masks/vision | wc -l) of 30"; grep -E 'real|peak' work/vision-time.txt; grep -E 'error|none' work/vision.tsv | head -3; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'vision-${{ matrix.os }}', path: work/masks/vision, if-no-files-found: warn }
+
+  # The second engine and the judge, on Linux: more memory there, and no graphics chip is needed.
+  cut:
+    needs: vision
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: { CUTS_DIR: '${{ github.workspace }}/work', DEVICE: cpu, MEM_GB: '12' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        with: { path: work/models, key: birefnet-ee8863f3 }
+      - run: python3 trial/fetch.py photos && python3 trial/fetch.py model
+      - run: |
+          pip install -q torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy==2.0.2 scipy==1.13.1 pillow==11.3.0 transformers==4.57.1 huggingface_hub==0.36.2 timm==1.0.30 kornia==0.8.2 einops==0.8.2
+      - name: BiRefNet on thirty photos
+        run: |
+          s=$(date +%s); python3 scripts/birefnet.py; t=$(( $(date +%s) - s ))
+          echo "BiRefNet on ubuntu-24.04: $t seconds for thirty photos, the model's own start included" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v4
+        with: { path: work/from-mac, pattern: 'vision-*' }
+      - run: for d in work/from-mac/vision-*; do python3 trial/compare.py "$(basename $d)" "$d"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: cuts, path: "work/out\nwork/masks/b768", if-no-files-found: warn }
