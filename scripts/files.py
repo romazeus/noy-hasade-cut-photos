@@ -3,6 +3,8 @@
   CUTS_DIR=... python3 files.py <feed.json> <base url> [how many now]
 
 Reads CUTS_DIR: photos.json [{url, ids}], photos/<first id>.*, masks/vision, masks/b768, passed.json, refused.json [ids whose own cut was refused by eye], and eye.json beside this file.
+gone.json, when it is there: [products the shop no longer sells]. They stand in the orders of their days, so they have cuts too; 238 had left it in the two months before 2027-01-02.
+For the same reason a row is never taken out of the list.
 🔴 EVERY PRODUCT GETS A CUT (Rom, 2027-01-02). The judge passes four of five as the engines cut them; the rest are as a person settled them (`hand.py`), and one that nobody has
 looked at yet gets the safe cut and a line in to-look.json. It ends with the count, and a product with no cut at all ends it with an error.
 Writes CUTS_DIR/served: <name>-row.webp, -page.webp (the product alone with CUT_MARGIN around it and a soft shadow), -fly.webp (the whole photo, its
@@ -43,17 +45,18 @@ def make(i,k,p,passed):
 if __name__=='__main__':
     feed,base=sys.argv[1:3]; most=int(sys.argv[3]) if len(sys.argv)>3 else 10**9
     key=lambda p:photo_key(u) if '/uploads/' in (u:=(p.get('images') or [''])[0]) else None                                        # a photo may outlive the product it came with
-    P=json.load(open(feed))['products']; F={}; [F.setdefault(key(p),p) for p in P]; ok=set(json.load(open(W+'/passed.json')))-set(json.load(open(W+'/refused.json')))
-    D=W+'/served'; os.makedirs(D,exist_ok=True); made=D+'/made.json'; M=json.load(open(made)) if os.path.exists(made) else {}; n=0; look_at=D+'/to-look.json'; T=json.load(open(look_at)) if os.path.exists(look_at) else {}
+    P=json.load(open(feed))['products']; gone=W+'/gone.json'; F={}; [F.setdefault(key(p),p) for p in P+(json.load(open(gone)) if os.path.exists(gone) else [])]; ok=set(json.load(open(W+'/passed.json')))-set(json.load(open(W+'/refused.json')))
+    D=W+'/served'; os.makedirs(D,exist_ok=True); made=D+'/made.json'; M=json.load(open(made)) if os.path.exists(made) else {}; n=0; look_at,by=D+'/to-look.json',D+'/eyed.json'; T,K=(json.load(open(f)) if os.path.exists(f) else {} for f in(look_at,by))
+    def keep(): [json.dump(v,open(f,'w'),ensure_ascii=False,**x) for v,f,x in((M,made,{}),(T,look_at,dict(indent=0)),(K,by,dict(indent=0)))]
     for r in json.load(open(W+'/photos.json')):
         i=str(r['ids'][0]); k=photo_key(r['url'])
-        if k not in F or (k in M and not (k in T and k in EYE)): continue
+        if k not in F or (k in M and K.get(k)==decided(k)): continue
         if n>=most: break
-        f,M[k],who,_=make(i,k,F[k],i in ok); n+=1; T.pop(k,None)
+        f,M[k],who,_=make(i,k,F[k],i in ok); n+=1; T.pop(k,None); K.pop(k,None); decided(k) and K.update({k:decided(k)})
         for what,b in f.items(): open(f'{D}/{M[k][0]}-{what}.webp','wb').write(b)
         if who=='safe': T[k]=dict(id=F[k]['id'],name=F[k]['name'],of=hashlib.sha256(open(photo(i),'rb').read()).hexdigest()[:12])
-        if n%50==0: json.dump(M,open(made,'w'),ensure_ascii=False); json.dump(T,open(look_at,'w'),ensure_ascii=False,indent=0)
-    json.dump(M,open(made,'w'),ensure_ascii=False); json.dump(T,open(look_at,'w'),ensure_ascii=False,indent=0); left=sum(photo_key(r['url']) in F and photo_key(r['url']) not in M for r in json.load(open(W+'/photos.json')))
+        if n%50==0: keep()
+    keep(); left=sum(photo_key(r['url']) in F and photo_key(r['url']) not in M for r in json.load(open(W+'/photos.json')))
     if left: print('made',n,'left',left); sys.exit(0)
     carton=W+'/carton.json'; b=json.dumps(dict(v=1,base=base,**(dict(carton=json.load(open(carton))) if os.path.exists(carton) else {}),items=M),ensure_ascii=False,separators=(',',':')).encode(); name=hashlib.sha256(b).hexdigest()[:12]; open(f'{D}/list-{name}.json','wb').write(b)
     print('all',len(M),'list',name,len(b)//1000,'KB',{f:round(sum(os.path.getsize(q) for q in glob.glob(f'{D}/*-{f}.webp'))/1e6,1) for f in('row','page','fly')},'MB')

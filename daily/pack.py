@@ -2,7 +2,7 @@
 
 Every new photo leaves with a cut: as the judge passed it, as a person settled it (`scripts/eye.json`), or the safe one, which waits for an eye in `state/to-look.json`.
 
-What can never happen here: a row that is served is changed or taken out, but for one that waited for an eye and got it; a file that is served is written again; more than MOST_A_DAY new photos; a row or a file the app would not read."""
+What can never happen here: a row that is served is changed or taken out, but for one that a person has settled since; a file that is served is written again; more than MOST_A_DAY new photos; a row or a file the app would not read."""
 import glob, hashlib, json, os, sys, time
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, H + '/../scripts']; from rules import *
 import numpy as np
@@ -15,7 +15,7 @@ REASON = dict(amb_t='the two engines disagree on a part', iou='the two engines d
               v_cut='too much was taken off', frame='the product is cut by the photo\'s edge')
 L, without, rows, day = state('list'), state('without'), state('departments'), time.strftime('%Y-%m-%d', time.gmtime()); old = dict(L['items']); served = dict(old)
 if TRY: old = {k: r for k, r in old.items() if k not in set(json.load(open(ROOT + '/trial/forget.json')))}; rows = {}   # as if it had never seen them: the whole road is walked
-items = dict(old); was = dict(rows); look_at = {} if TRY else state('to-look'); settled = set(); page = []; looked = []
+items = dict(old); was = dict(rows); look_at = {} if TRY else state('to-look'); settled = set(); eye, eyed = decided(), state('eyed'); page = []; looked = []
 
 
 def put(name, b):
@@ -36,7 +36,8 @@ for p in new:
     if not row_ok(row): stop(f'the row of {i} is not one the app reads: {row}')
     for f, b in F.items(): put(f'{row[0]}-{f}.webp', b)
     if who == 'eye' and k in items: settled.add(k)
-    look_at.pop(k, None); items[k] = row
+    look_at.pop(k, None); items[k] = row; eyed.pop(k, None)
+    if who == 'eye': eyed[k] = eye[k]
     if who == 'safe': look_at[k] = dict(id=i, name=p['name'], day=day, of=hashlib.sha256(open(files.photo(i), 'rb').read()).hexdigest()[:12])
     r = served.get(k) if TRY else None
     if r: said += ', as it is served' + (f' (the shape differs by {abs(r[1] / row[1] - 1):.1%}, the size by {abs(r[6] - row[6]):.3f})' if r != row else ', to the letter')
@@ -72,6 +73,7 @@ body = json.dumps({**{k: v for k, v in L.items() if k not in ('items', 'nextDepa
 if items != old or rows != was:
     open(f'{PUB}/{name}', 'wb').write(body); open(f'{PUB}/now.json', 'w').write(json.dumps(dict(v=1, list=BASE + name)))
     open(f'{ST}/list.json', 'wb').write(body); json.dump(rows, open(f'{ST}/departments.json', 'w'), indent=1)
+json.dump(dict(sorted(eyed.items())), open(f'{ST}/eyed.json', 'w'), ensure_ascii=False, indent=0)
 json.dump(dict(sorted(look_at.items())), open(f'{ST}/to-look.json', 'w'), ensure_ascii=False, indent=0)
 json.dump(dict(sorted(without.items())), open(f'{ST}/without.json', 'w'), ensure_ascii=False, indent=0); json.dump(dict(day=day, new=len(new), cut=good, waiting=len(look_at), departments=len(rows) - len(was)), open(f'{ST}/last-run.json', 'w'))
 

@@ -13,18 +13,18 @@ def get(url, body=None, most=16):
     return b
 
 
-items, without = state('list')['items'], state('without'); rows = state('departments'); waiting = state('to-look'); eye = json.load(open(ROOT + '/scripts/eye.json', encoding='utf8'))
+items, without = state('list')['items'], state('without'); rows = state('departments'); waiting = state('to-look'); eyed, eye = state('eyed'), decided()
 feed = json.loads(get(FEED, b'{}', 40)); P = feed.get('products') or []
 if feed.get('status') != 'success' or not 1500 <= len(P) <= 3000: stop(f'the feed is not itself: {feed.get("status")}, {len(P)} products')
 first = {}
 for p in P:
     url = (p.get('images') or [None])[0]; k = key_of(url)
     if k: first.setdefault(k, (url, p))
-here = sum(k in first for k in items)
-if here < .8 * len(items): stop(f'only {here} of the {len(items)} photos we know are still in the feed')
+here = sum(k in items for k in first)          # of the feed, not of the list: the list keeps what the shop no longer sells, for old orders
+if here < .8 * len(first): stop(f'only {here} of the {len(first)} photos in the feed are known')
 # A rehearsal may be told to forget some it knows, to see whether it says of them what was said before.
 known = (set(items) | set(without)) - set(json.load(open(H + '/../trial/forget.json')) if os.environ.get('REHEARSAL') else [])
-again = {k for k in waiting if k in eye and k in first}          # it has the safe cut, and somebody has looked at it since
+again = {k for k, d in eye.items() if k in items and k in first and eyed.get(k) != d}          # somebody has settled it since it was cut
 new = sorted((k for k in first if k not in known or k in again), key=lambda k: -int(first[k][1]['id']))
 if len(new) > STRANGE: stop(f'{len(new)} new photos in one day: somebody moved the shop\'s photos, so a person looks first')
 take = []
@@ -40,7 +40,7 @@ if fresh:
     import tiles as T; T.fetch(tiles, get)
 nothing = [dict(id=str(p['id']), name=p['name'], key=key_of((p.get('images') or [None])[0])) for p in P]; json.dump(nothing, open(W + '/products.json', 'w'), ensure_ascii=False)
 json.dump(take, open(W + '/photos.json', 'w'), ensure_ascii=False); json.dump(dict(all=tiles, fresh=fresh), open(W + '/tiles.json', 'w'))
-say('## What is new today', '', f'- The feed: {len(P)} products, of {feed.get("last_update")}. Photos we know: {len(known)}', f'- New photos: **{len(new)}**' + (f', taken today: {len(take)}' if len(new) != len(take) else ''), f'- Department tiles to cut: **{len(fresh)}** of {len(tiles)}', f'- Settled by an eye since: {len(again)}; still waiting for one: {len(waiting) - len(again)}')
+say('## What is new today', '', f'- The feed: {len(P)} products, of {feed.get("last_update")}. Photos we know: {len(known)}', f'- New photos: **{len(new)}**' + (f', taken today: {len(take)}' if len(new) != len(take) else ''), f'- Department tiles to cut: **{len(fresh)}** of {len(tiles)}', f'- Settled by an eye since: {len(again)}; waiting for one: {len(set(waiting) - again)}')
 open(os.environ.get('GITHUB_OUTPUT', '/dev/stdout'), 'a').write(f'photos={len(take)}\ntiles={len(fresh)}\nwork={"yes" if take or fresh else "no"}\n')
 # With nothing to cut today the count is made here; otherwise after the cutting (`pack.py`).
 if not take and not fresh: count(nothing, items)

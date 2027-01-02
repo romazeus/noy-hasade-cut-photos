@@ -12,6 +12,9 @@ def photo(n): return glob.glob(f'{W}/photos/{n}.*')[0]
 def seen(n,key):
     """what a person decided about this photo: None when nobody has looked at it"""
     e=EYE.get(key); return e if e and hashlib.sha256(open(photo(n),'rb').read()).hexdigest().startswith(e['of']) else None
+def decided(key):
+    """what was decided about this photo, as a short name: a list that was made by an older decision is made again"""
+    e=EYE.get(key); return hashlib.sha256(json.dumps(e,sort_keys=True).encode()).hexdigest()[:8] if e else None
 def _draw(s,put,z=3):
     m=Image.new('L',(s[0]*z,s[1]*z),0); put(ImageDraw.Draw(m),s[0]*z/100,s[1]*z/100); return np.asarray(m.resize(s,Image.LANCZOS)).astype(np.float32)/255
 def poly(s,p): return _draw(s,lambda d,x,y:d.polygon([(a*x,b*y) for a,b in p],fill=255))

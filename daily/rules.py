@@ -1,5 +1,5 @@
 """The addresses, the limits, and what a served file must be. Every limit here stops the day; none of them is stepped over."""
-import json, os, re, sys, urllib.parse as q
+import hashlib, json, os, re, sys, urllib.parse as q
 FEED = 'https://api.noyhasade.co.il/api/products'
 GATE = 'https://raw.githubusercontent.com/romazeus/noy-hasade-status/main/gate.json'   # read only: this repo holds no key to it
 BASE = 'https://cuts.noyhasade.co.il/'
@@ -20,6 +20,12 @@ def key_of(url):
     m = re.match(r'https://(?:images\.|www\.)?noyhasade\.co\.il/wp-content/uploads/([^?#]+\.(?:jpe?g|png|webp))(?:[?#]|$)', url or '', re.I)
     return q.unquote(m[1]) if m else None
 
+
+
+
+def decided():
+    """what a person decided about a photo, as a short name (`decided` in scripts/hand.py): beside state/eyed.json it says what was settled since the last run"""
+    return {k: hashlib.sha256(json.dumps(e, sort_keys=True).encode()).hexdigest()[:8] for k, e in json.load(open(ROOT + '/scripts/eye.json', encoding='utf8')).items()}
 
 
 def count(products, items, last=True):
