@@ -2,7 +2,7 @@
 
 Every new photo leaves with a cut: as the judge passed it, as a person settled it (`scripts/eye.json`), or the safe one, which waits for an eye in `state/to-look.json`.
 
-What can never happen here: a row that is served is changed or taken out, but for one that a person has settled since; a file that is served is written again; more than MOST_A_DAY new photos; a row or a file the app would not read."""
+What can never happen here: a row that is served is changed or taken out, but for one that a person has settled since, or that was made with one engine alone; a file that is served is written again; more than MOST_A_DAY new photos; a row or a file the app would not read."""
 import glob, hashlib, json, os, sys, time
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, H + '/../scripts']; from rules import *
 import numpy as np
@@ -35,15 +35,16 @@ for p in new:
     said = dict(judge='cut', eye='cut as a person settled it', safe='THE SAFE CUT, waiting for an eye: ' + str(REASON.get(bad, bad)))[who]; good += who != 'safe'
     if not row_ok(row): stop(f'the row of {i} is not one the app reads: {row}')
     for f, b in F.items(): put(f'{row[0]}-{f}.webp', b)
-    if who == 'eye' and k in items: settled.add(k)
+    alone = not os.path.exists(f'{W}/masks/vision/{i}.png')
+    if k in items and (who == 'eye' or look_at.get(k, {}).get('alone')): settled.add(k)
     look_at.pop(k, None); items[k] = row; eyed.pop(k, None)
     if who == 'eye': eyed[k] = eye[k]
-    if who == 'safe': look_at[k] = dict(id=i, name=p['name'], day=day, of=hashlib.sha256(open(files.photo(i), 'rb').read()).hexdigest()[:12])
+    if who == 'safe': look_at[k] = dict(id=i, name=p['name'], day=day, **(dict(alone=True) if alone else {}), of=hashlib.sha256(open(files.photo(i), 'rb').read()).hexdigest()[:12])
     r = served.get(k) if TRY else None
     if r: said += ', as it is served' + (f' (the shape differs by {abs(r[1] / row[1] - 1):.1%}, the size by {abs(r[6] - row[6]):.3f})' if r != row else ', to the letter')
     im = Image.fromarray(over(finish(I, a), (233, 196, 106)))
     page.append(f'| {i} | {p["name"].replace("|", " ")} | {said} | [photo]({p["url"].replace(" ", "%20")}) |'); im = im.convert('RGB'); im.thumbnail((220, 220)); looked.append((im, i, who != 'safe'))
-if len(new) >= 10 and good < FEWEST_PASS * len(new): stop(f'only {good} of {len(new)} photos passed the judge')
+if len(new) >= 10 and good < FEWEST_PASS * len(new) and glob.glob(W + '/masks/vision/*.png'): stop(f'only {good} of {len(new)} photos passed the judge')
 
 # ── the departments ──
 tl = json.load(open(W + '/tiles.json')); dep = []; exam = []

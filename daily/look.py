@@ -25,6 +25,7 @@ if here < .8 * len(first): stop(f'only {here} of the {len(first)} photos in the 
 # A rehearsal may be told to forget some it knows, to see whether it says of them what was said before.
 known = (set(items) | set(without)) - set(json.load(open(H + '/../trial/forget.json')) if os.environ.get('REHEARSAL') else [])
 again = {k for k, d in eye.items() if k in items and k in first and eyed.get(k) != d}          # somebody has settled it since it was cut
+again |= {k for k, w in waiting.items() if w.get('alone') and k in first}          # or one engine was missing that day
 new = sorted((k for k in first if k not in known or k in again), key=lambda k: -int(first[k][1]['id']))
 if len(new) > STRANGE: stop(f'{len(new)} new photos in one day: somebody moved the shop\'s photos, so a person looks first')
 take = []
@@ -40,7 +41,7 @@ if fresh:
     import tiles as T; T.fetch(tiles, get)
 nothing = [dict(id=str(p['id']), name=p['name'], key=key_of((p.get('images') or [None])[0])) for p in P]; json.dump(nothing, open(W + '/products.json', 'w'), ensure_ascii=False)
 json.dump(take, open(W + '/photos.json', 'w'), ensure_ascii=False); json.dump(dict(all=tiles, fresh=fresh), open(W + '/tiles.json', 'w'))
-say('## What is new today', '', f'- The feed: {len(P)} products, of {feed.get("last_update")}. Photos we know: {len(known)}', f'- New photos: **{len(new)}**' + (f', taken today: {len(take)}' if len(new) != len(take) else ''), f'- Department tiles to cut: **{len(fresh)}** of {len(tiles)}', f'- Settled by an eye since: {len(again)}; waiting for one: {len(set(waiting) - again)}')
+say('## What is new today', '', f'- The feed: {len(P)} products, of {feed.get("last_update")}. Photos we know: {len(known)}', f'- New photos: **{len(new)}**' + (f', taken today: {len(take)}' if len(new) != len(take) else ''), f'- Department tiles to cut: **{len(fresh)}** of {len(tiles)}', f'- To be made again (settled by an eye since, or one engine was missing): {len(again)}; waiting for one: {len(set(waiting) - again)}')
 open(os.environ.get('GITHUB_OUTPUT', '/dev/stdout'), 'a').write(f'photos={len(take)}\ntiles={len(fresh)}\nwork={"yes" if take or fresh else "no"}\n')
 # With nothing to cut today the count is made here; otherwise after the cutting (`pack.py`).
 if not take and not fresh: count(nothing, items)

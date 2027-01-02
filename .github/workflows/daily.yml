@@ -37,7 +37,7 @@ jobs:
     needs: look
     if: needs.look.outputs.work == 'yes'
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 90          # GitHub may have no Mac free: on 2027-01-02 none came for fifteen minutes, and the day fell with it
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,6 +51,8 @@ jobs:
 
   cut:
     needs: [look, vision]
+    # 🔴 Without Apple's engine the day goes on: the other one makes the safe cut alone, and the next run does it again with both (`alone` in state/to-look.json).
+    if: always() && needs.look.outputs.work == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env: { CUTS_DIR: '${{ github.workspace }}/work', DEVICE: cpu, MEM_GB: '12' }
@@ -61,6 +63,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: new, path: work }
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with: { name: vision, path: work/masks/vision }
       - uses: actions/cache@v4
         with: { path: work/models, key: birefnet-ee8863f3 }
@@ -76,7 +79,7 @@ jobs:
 
   publish:
     needs: cut
-    if: github.ref == 'refs/heads/main' && vars.PUBLISH == 'yes'
+    if: always() && needs.cut.result == 'success' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: write }

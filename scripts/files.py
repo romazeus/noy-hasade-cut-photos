@@ -8,7 +8,7 @@ For the same reason a row is never taken out of the list.
 🔴 EVERY PRODUCT GETS A CUT (Rom, 2027-01-02). The judge passes four of five as the engines cut them; the rest are as a person settled them (`hand.py`), and one that nobody has
 looked at yet gets the safe cut and a line in to-look.json. It ends with the count, and a product with no cut at all ends it with an error.
 Writes CUTS_DIR/served: <name>-row.webp, -page.webp (the product alone with CUT_MARGIN around it and a soft shadow), -fly.webp (the whole photo, its
-ground clear), and list-<name>.json, with the carton of carton.py when there is one. Every name is the content's own hash: a file never changes, so a phone never keeps an old one. Goes on where it stopped."""
+ground clear), and list-<name>.json, with the carton of carton.py, and of carton_front.py, when there is one. Every name is the content's own hash: a file never changes, so a phone never keeps an old one. Goes on where it stopped."""
 import glob,hashlib,io,json,os,sys,urllib.parse
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from hand import *
@@ -58,7 +58,7 @@ if __name__=='__main__':
         if n%50==0: keep()
     keep(); left=sum(photo_key(r['url']) in F and photo_key(r['url']) not in M for r in json.load(open(W+'/photos.json')))
     if left: print('made',n,'left',left); sys.exit(0)
-    carton=W+'/carton.json'; b=json.dumps(dict(v=1,base=base,**(dict(carton=json.load(open(carton))) if os.path.exists(carton) else {}),items=M),ensure_ascii=False,separators=(',',':')).encode(); name=hashlib.sha256(b).hexdigest()[:12]; open(f'{D}/list-{name}.json','wb').write(b)
+    boxes={k:json.load(open(f'{W}/{k}.json')) for k in ('carton','cartonFront') if os.path.exists(f'{W}/{k}.json')}; b=json.dumps(dict(v=1,base=base,**boxes,items=M),ensure_ascii=False,separators=(',',':')).encode(); name=hashlib.sha256(b).hexdigest()[:12]; open(f'{D}/list-{name}.json','wb').write(b)
     print('all',len(M),'list',name,len(b)//1000,'KB',{f:round(sum(os.path.getsize(q) for q in glob.glob(f'{D}/*-{f}.webp'))/1e6,1) for f in('row','page','fly')},'MB')
     without=[p for p in P if key(p) not in M]
     print(f'every product in the feed has a cut: {len(P)-len(without)} of {len(P)}; waiting for an eye: {len(T)}')
