@@ -3,8 +3,8 @@ import json, os, re, sys, urllib.parse as q
 FEED = 'https://api.noyhasade.co.il/api/products'
 GATE = 'https://raw.githubusercontent.com/romazeus/noy-hasade-status/main/gate.json'   # read only: this repo holds no key to it
 BASE = 'https://cuts.noyhasade.co.il/'
-MOST_A_DAY = 40          # the shop adds about three photos a day; the rest wait for tomorrow
-STRANGE = 200            # so many at once is not a day's work
+MOST_A_DAY = 200         # the shop adds about three photos a day. None waits for tomorrow: a product with no cut is an empty place on a phone
+STRANGE = 200            # more than so many at once is not a day's work, and a person looks first
 MOST_FILES = 19_000      # Cloudflare serves 20,000 in one version
 FEWEST_PASS = .4         # four of five pass; under this, of ten or more, something is wrong with the day and not with the photos
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,15 @@ def key_of(url):
     """The photo's path under the shop's uploads, its Hebrew unescaped: the name the app looks it up by. None for anything that is not one of the shop's own photos."""
     m = re.match(r'https://(?:images\.|www\.)?noyhasade\.co\.il/wp-content/uploads/([^?#]+\.(?:jpe?g|png|webp))(?:[?#]|$)', url or '', re.I)
     return q.unquote(m[1]) if m else None
+
+
+
+def count(products, items, last=True):
+    """🔴 Rom, 2027-01-02: no product without a cut. The day ends on this number, and one that is short ends it in red, with an e-mail."""
+    short = [p for p in products if p['key'] not in items]
+    say('', f'## Every product in the feed has a cut: {len(products) - len(short)} of {len(products)}', *[f'- 🔴 {p["id"]} {p["name"]}' for p in short[:30]])
+    if short and last: sys.exit(1)
+    return short
 
 
 unit = lambda v, a, b: isinstance(v, (int, float)) and not isinstance(v, bool) and a <= v <= b

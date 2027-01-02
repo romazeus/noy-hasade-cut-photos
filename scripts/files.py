@@ -1,13 +1,15 @@
-"""The three files of every cut that passed, and the list the app reads (`src/utils/cutPhotosFile.ts` is its other half). LOCAL: publishes nothing.
+"""The three files of every photo the shop shows, and the list the app reads (`src/utils/cutPhotosFile.ts` is its other half). LOCAL: publishes nothing.
 
   CUTS_DIR=... python3 files.py <feed.json> <base url> [how many now]
 
-Reads CUTS_DIR: photos.json [{url, ids}], photos/<first id>.*, masks/vision, masks/b768, passed.json, refused.json [ids refused by eye].
+Reads CUTS_DIR: photos.json [{url, ids}], photos/<first id>.*, masks/vision, masks/b768, passed.json, refused.json [ids whose own cut was refused by eye], and eye.json beside this file.
+🔴 EVERY PRODUCT GETS A CUT (Rom, 2027-01-02). The judge passes four of five as the engines cut them; the rest are as a person settled them (`hand.py`), and one that nobody has
+looked at yet gets the safe cut and a line in to-look.json. It ends with the count, and a product with no cut at all ends it with an error.
 Writes CUTS_DIR/served: <name>-row.webp, -page.webp (the product alone with CUT_MARGIN around it and a soft shadow), -fly.webp (the whole photo, its
 ground clear), and list-<name>.json, with the carton of carton.py when there is one. Every name is the content's own hash: a file never changes, so a phone never keeps an old one. Goes on where it stopped."""
 import glob,hashlib,io,json,os,sys,urllib.parse
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from fuse import *
+from hand import *
 from sizes import size
 from PIL import ImageFilter
 ROW,PAGE,FLY=240,420,480; MARGIN=.06; COLS=24                              # MARGIN is CUT_MARGIN, COLS is OUTLINE_COLUMNS
@@ -32,21 +34,29 @@ def look(s):
 def photo_key(u):
     """`photoKey` in cutPhotosFile.ts: the path under the uploads folder, its Hebrew unescaped"""
     p=u.split('/uploads/',1)[1].split('?',1)[0]; return urllib.parse.unquote(p,errors='strict')
+def make(i,k,p,passed):
+    """one product's three files, their name, its row in the list, and who answers for the cut ('judge', 'eye', or 'safe': nobody yet)"""
+    I,a,who=settle(i,k,passed); s=alone(I,a); fly=Image.fromarray(finish(I,a)); fly.thumbnail((FLY,FLY),Image.LANCZOS)
+    f=dict(row=webp(with_shadow(s,ROW),82),page=webp(with_shadow(s,PAGE),84),fly=webp(fly,84)); name=hashlib.sha256(b''.join(f.values())).hexdigest()[:12]
+    fresh=FRUIT in p['categories'] or VEG in p['categories']; color,sat,fill=look(s); flat=s.width/s.height
+    return f,[name,round(flat,4),outline(s),color,round(sat,3),round(fill,3),round(size(p['name'],p.get('weight'),fresh,flat,fill),3),2 if HOME in p['categories'] else int(fresh)],who,(I,a)
 if __name__=='__main__':
     feed,base=sys.argv[1:3]; most=int(sys.argv[3]) if len(sys.argv)>3 else 10**9
-    F={str(p['id']):p for p in json.load(open(feed))['products']}; ok=set(json.load(open(W+'/passed.json')))-set(json.load(open(W+'/refused.json')))
-    D=W+'/served'; os.makedirs(D,exist_ok=True); made=D+'/made.json'; M=json.load(open(made)) if os.path.exists(made) else {}; n=0
+    key=lambda p:photo_key(u) if '/uploads/' in (u:=(p.get('images') or [''])[0]) else None                                        # a photo may outlive the product it came with
+    P=json.load(open(feed))['products']; F={}; [F.setdefault(key(p),p) for p in P]; ok=set(json.load(open(W+'/passed.json')))-set(json.load(open(W+'/refused.json')))
+    D=W+'/served'; os.makedirs(D,exist_ok=True); made=D+'/made.json'; M=json.load(open(made)) if os.path.exists(made) else {}; n=0; look_at=D+'/to-look.json'; T=json.load(open(look_at)) if os.path.exists(look_at) else {}
     for r in json.load(open(W+'/photos.json')):
         i=str(r['ids'][0]); k=photo_key(r['url'])
-        if i not in ok or k in M or i not in F: continue
+        if k not in F or (k in M and not (k in T and k in EYE)): continue
         if n>=most: break
-        I,a,_,_=cut(i); s=alone(I,a); fly=Image.fromarray(finish(I,a)); fly.thumbnail((FLY,FLY),Image.LANCZOS)
-        files=dict(row=webp(with_shadow(s,ROW),82),page=webp(with_shadow(s,PAGE),84),fly=webp(fly,84)); name=hashlib.sha256(b''.join(files.values())).hexdigest()[:12]
-        for f,b in files.items(): open(f'{D}/{name}-{f}.webp','wb').write(b)
-        p=F[i]; fresh=FRUIT in p['categories'] or VEG in p['categories']; color,sat,fill=look(s)
-        M[k]=[name,round(s.width/s.height,4),outline(s),color,round(sat,3),round(fill,3),round(size(p['name'],p.get('weight'),fresh,s.width/s.height,fill),3),2 if HOME in p['categories'] else int(fresh)]; n+=1
-        if n%50==0: json.dump(M,open(made,'w'),ensure_ascii=False)
-    json.dump(M,open(made,'w'),ensure_ascii=False); left=sum(str(r['ids'][0]) in ok and str(r['ids'][0]) in F and photo_key(r['url']) not in M for r in json.load(open(W+'/photos.json')))
+        f,M[k],who,_=make(i,k,F[k],i in ok); n+=1; T.pop(k,None)
+        for what,b in f.items(): open(f'{D}/{M[k][0]}-{what}.webp','wb').write(b)
+        if who=='safe': T[k]=dict(id=F[k]['id'],name=F[k]['name'],of=hashlib.sha256(open(photo(i),'rb').read()).hexdigest()[:12])
+        if n%50==0: json.dump(M,open(made,'w'),ensure_ascii=False); json.dump(T,open(look_at,'w'),ensure_ascii=False,indent=0)
+    json.dump(M,open(made,'w'),ensure_ascii=False); json.dump(T,open(look_at,'w'),ensure_ascii=False,indent=0); left=sum(photo_key(r['url']) in F and photo_key(r['url']) not in M for r in json.load(open(W+'/photos.json')))
     if left: print('made',n,'left',left); sys.exit(0)
     carton=W+'/carton.json'; b=json.dumps(dict(v=1,base=base,**(dict(carton=json.load(open(carton))) if os.path.exists(carton) else {}),items=M),ensure_ascii=False,separators=(',',':')).encode(); name=hashlib.sha256(b).hexdigest()[:12]; open(f'{D}/list-{name}.json','wb').write(b)
     print('all',len(M),'list',name,len(b)//1000,'KB',{f:round(sum(os.path.getsize(q) for q in glob.glob(f'{D}/*-{f}.webp'))/1e6,1) for f in('row','page','fly')},'MB')
+    without=[p for p in P if key(p) not in M]
+    print(f'every product in the feed has a cut: {len(P)-len(without)} of {len(P)}; waiting for an eye: {len(T)}')
+    if without: print('🔴 no cut:',[(p['id'],p['name']) for p in without][:20]); sys.exit(1)

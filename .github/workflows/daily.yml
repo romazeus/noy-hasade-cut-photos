@@ -1,4 +1,6 @@
-# ONCE A DAY: the shop's new product photos get a version without their white ground, and a new department's tile gives up its food. Old ones are never touched.
+# FOUR TIMES A DAY: the shop's new product photos get a version without their white ground, and a new department's tile gives up its food. Old ones are never touched.
+# Every new photo leaves with a cut. One the judge will not vouch for gets the safe cut and a line in state/to-look.json, until somebody settles it in scripts/eye.json.
+# The run ends on a count, "every product in the feed has a cut: N of N", and one that is short ends it in red.
 #
 #   look      reads the public product feed once and the public list of tiles, and fetches only what nobody has looked at
 #   vision    Apple's engine, on a Mac
@@ -9,7 +11,7 @@
 # It stops, and GitHub sends an e-mail, on anything strange (`daily/rules.py`).
 name: the day's cuts
 on:
-  schedule: [{ cron: '17 1 * * *' }]        # 03:17 in Israel in winter, 04:17 in summer
+  schedule: [{ cron: '17 1,7,11,15 * * *' }]        # 03:17, 09:17, 13:17 and 17:17 in Israel in winter, an hour later in summer
   workflow_dispatch:
   push: { branches: [trial/daily] }         # the rehearsal
 permissions: { contents: read }
@@ -50,7 +52,7 @@ jobs:
   cut:
     needs: [look, vision]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     env: { CUTS_DIR: '${{ github.workspace }}/work', DEVICE: cpu, MEM_GB: '12' }
     steps:
       - uses: actions/checkout@v4
